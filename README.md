@@ -64,12 +64,50 @@ writing to file Pembroke-20181028-134448_to_20190225-124951.csv
 
 Visit the [Tutorial](README.ipynb) for a detailed walk-through of how hourly generates timesheets.
 
+### Timestamps
+
+Git lets you set any date you like on a commit. If you want supporting evidence of when you worked, hourly can
+timestamp each clock-in and clock-out with [OpenTimestamps](https://opentimestamps.org), which records a hash of the
+commit in Bitcoin. This is free, and only a salted hash leaves your machine.
+
+```console
+pip install "hourly[timestamps]"
+```
+
+Then turn it on in your `hourly.yaml`:
+
+```yaml
+timestamp:
+  enabled: true
+```
+
+Each time you clock in or out, hourly saves a proof in `timestamps/<commit hash>.ots` and commits it. If the
+timestamp servers can't be reached, your time is still recorded, just without a proof.
+
+New proofs are pending until they are included in a Bitcoin block, which usually takes a few hours. After that, complete them with:
+
+```console
+hourly-timestamp
+```
+
+This commits the completed proofs and lists the status of each one. A completed proof no longer depends on any server but
+Bitcoin, so everything needed to check your clock-ins is in the repo's history. To check one yourself, install the
+OpenTimestamps client (`pip install opentimestamps-client`), which needs access to a Bitcoin node:
+
+```console
+git cat-file commit <commit hash> > commit
+ots verify -f commit timestamps/<commit hash>.ots
+```
+
+A proof shows that a commit existed by a certain time, so a clock-in can't be backdated later. It does not show who made
+the commit, or that the work was done.
+
 ### Invoicing
 
 To generate an invoice using stripe:
 
 ```console
-hourly-report invoice=stripe repo.start_date="Jan 1, 2020" stripe.customer.email=myclient@momandpop.com
+hourly invoice=stripe report.timesheet=True repo.start_date="Jan 1, 2020" invoice.stripe.customer.email=myclient@momandpop.com
 ```
 
 The above command generates a time sheet for this repo, calculates earnings, prepares a stripe invoice,
@@ -79,7 +117,7 @@ to myclient@momandpop.com.
 The btcpay invoicing is similar:
 
 ```console
-hourly-report invoice=btcpay repo.start_date="Jan 1, 2020"
+hourly invoice=btcpay report.timesheet=True repo.start_date="Jan 1, 2020"
 ```
 After confirmation, hourly tells your btcpay server to generate an invoice and displays the corresponding payment url.
 Note that BTCPay can be configured for lightning, so streaming payments are possible!
@@ -99,26 +137,18 @@ Hourly is hosted on github under the Apache 2.0 license
 
 ### Requirements
 
+Hourly needs Python 3.10 or later. `pip` installs everything it needs:
+
 * pandas
 * gitpython
 * [plotly](https://plot.ly/python/)
 * [hydra](https://hydra.cc/docs/intro)
-* [stripe](https://github.com/stripe/stripe-python) (optional)
-* [btcpay-python](https://btcpayserver.org/) (optional)
 
-You can get these dependencies like this:
+These are optional:
 
-```console
-pip install pandas gitpython plotly
-pip install hydra-core --upgrade
-```
-
-For invoicing:
-
-```console
-pip install btcpay-python
-pip install stripe
-```
+* [opentimestamps](https://opentimestamps.org), for timestamps: `pip install "hourly[timestamps]"`
+* [stripe](https://github.com/stripe/stripe-python), for invoicing: `pip install stripe`
+* [btcpay-python](https://btcpayserver.org/), for invoicing: `pip install btcpay-python`
 
 For hourly's docs:
 
@@ -126,41 +156,22 @@ For hourly's docs:
 pip install mkdocs mkdocs-material markdown-include mknotebooks
 ```
 
-### Installing on Apple M4
+### Upgrading from 0.3
 
-Use these `python 3.8.20` dependencies
-
-```sh
-gitdb==4.0.12
-GitPython==3.1.18
-hourly==0.3.19
-hydra-core==0.11.3
-numpy==1.24.4
-omegaconf==1.4.1
-pandas==1.2.5
-plotly==5.2.1
-python-dateutil==2.9.0.post0
-pytz==2025.2
-PyYAML==6.0.2
-six==1.17.0
-smmap==5.0.2
-tenacity==9.0.0
-```
+* `repo.ignore` now works. In 0.3 the matching work was still counted, so your totals may go down if you use it.
+* In your own config files, `${env:NAME}` still works, but `${oc.env:NAME}` is now preferred.
+* In plot settings, options that your version of plotly no longer has, such as `show_link`, are skipped.
 
 ### Tests
 
-For integration tests, hourly may be tested against the hourly repo.
-
-Unit tests are based on pytest suite with pytest-cov
+From the base of this repo:
 
 ```console
-pip install pytest pytest-cov
+pip install -e ".[timestamps,test]"
+pytest
 ```
-To run the tests, navigate to the base of this repo, then
 
-```console
-py.test tests.py --cov=hourly
-```
+Some tests compare hourly's report on its own git history with known hours, and are skipped in a shallow clone.
 
 ## Configuration
 
@@ -180,6 +191,7 @@ Configure hourly to ignore commits by keyword or hashes
 
 == Configuration groups ==
 Compose your configuration from those groups (group=option)
+invoice: btcpay, stripe
 
 == Config ==
 Override anything in the config (foo.bar=value)
@@ -214,8 +226,16 @@ report:
   timesheet: true
   wage: null
   work: false
+timestamp:
+  calendars:
+  - https://a.pool.opentimestamps.org
+  - https://b.pool.opentimestamps.org
+  - https://a.pool.eternitywall.com
+  directory: timestamps
+  enabled: false
+  timeout: 10
 vis:
-  frequency: 1 d
+  frequency: 1 D
   plotly:
     figure:
       margin:
@@ -230,9 +250,7 @@ vis:
       image_filename: plot_image
       include_mathjax: cdn
       include_plotlyjs: cdn
-      link_text: Export to plot.ly
       output_type: file
-      show_link: false
       validate: true
 work_log:
   bullet: '*'

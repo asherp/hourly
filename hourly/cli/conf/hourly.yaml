@@ -41,6 +41,15 @@ commit:
     - name
     - email
 
+timestamp: # OpenTimestamps proofs of when you clocked in and out
+  enabled: false # requires pip install "hourly[timestamps]"
+  directory: timestamps # where proofs are kept in the repo
+  timeout: 10 # seconds to wait for each calendar
+  calendars:
+    - https://a.pool.opentimestamps.org
+    - https://b.pool.opentimestamps.org
+    - https://a.pool.eternitywall.com
+
 compensation: [] # sets wages and currency per developer
 
 work_log: 
@@ -49,7 +58,7 @@ work_log:
   bullet: '*'
 
 vis: # set to null to prevent plotting
-  frequency: '1 d' # start small - experienced users can override
+  frequency: '1 D' # start small - experienced users can override
   normalize: # 5.714 for 40 hr week
   plotly: # plotly keywords
     figure:
@@ -57,8 +66,6 @@ vis: # set to null to prevent plotting
       margin:
         pad: 0
     plot:
-      show_link: False
-      link_text: 'Export to plot.ly' 
       validate: True
       output_type: file
       include_plotlyjs: 'cdn'

@@ -1,6 +1,8 @@
 
 defaults:
   - hourly
+  - invoice: null # stripe or btcpay
+  - _self_
 
 hydra:
   run:
