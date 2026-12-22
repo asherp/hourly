@@ -137,7 +137,7 @@ Hourly is hosted on github under the Apache 2.0 license
 
 ### Requirements
 
-Hourly needs Python 3.10 or later. `pip` installs everything it needs:
+Hourly needs Python 3.8 or later. `pip` installs everything it needs:
 
 * pandas
 * gitpython
@@ -173,6 +173,16 @@ pytest
 ```
 
 Some tests compare hourly's report on its own git history with known hours, and are skipped in a shallow clone.
+
+### Releases
+
+Pull requests go into `dev`, and releases are published from `master`:
+
+1. Set the new `version` in `setup.cfg`, and merge `dev` into `master`.
+2. Create a GitHub release on `master`, tagged with that version, such as `0.4.0`.
+
+GitHub then runs the tests and publishes the package to PyPI. Nothing is published if a test fails, or if the tag is not
+on `master` or doesn't match the version.
 
 ## Configuration
 
