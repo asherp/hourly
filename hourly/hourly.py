@@ -33,13 +33,26 @@ def get_local_timezone():
     """get the system timezone"""
     return datetime.datetime.now(datetime.timezone(datetime.timedelta(0))).astimezone().tzinfo
 
+def find_branch(repo, branch):
+    """Falls back to the remote's copy of a branch, as in a fresh clone"""
+    if branch is None:
+        return None
+    remotes = sorted((remote.name for remote in repo.remotes), key = lambda name: name != 'origin')
+    for name in [branch] + ['{}/{}'.format(remote, branch) for remote in remotes]:
+        try:
+            repo.git.rev_parse('--verify', '--quiet', name + '^{commit}')
+            return name
+        except git.GitCommandError:
+            continue
+    raise ValueError("no branch called {} in {}".format(branch, repo.working_tree_dir))
+
 def get_work_commits(repo_addr, ascending=True, tz=None, branch=None):
     """Retrives work commits from repo"""
     if tz is None:
         tz = get_local_timezone()
     repo = git.Repo(repo_addr)
 
-    logs = [(c.authored_datetime, c.message.strip('\n'), str(c), c.author.name, c.author.email) for c in repo.iter_commits(branch)]
+    logs = [(c.authored_datetime, c.message.strip('\n'), str(c), c.author.name, c.author.email) for c in repo.iter_commits(find_branch(repo, branch))]
 
     work = pd.DataFrame.from_records(logs, columns = ['time', 'message', 'hash', 'name', 'email'])
 

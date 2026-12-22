@@ -13,6 +13,9 @@ repo:
 	- master
 	- develop
 ```
+
+If you have no local copy of a branch, as in a fresh clone, `hourly` reads it from the remote (`origin/develop`).
+Commits that are on several branches are counted once.
  
 !!! note
     `hourly-in` and `hourly-out` apply to the currently checkout out branch and are not affected by the `repo.branch` settings.
