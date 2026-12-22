@@ -11,9 +11,15 @@ use crate::git::{Author, Repo};
 use crate::time::format_time;
 use crate::{Error, Result};
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Committed {
+    pub hash: String,
+    pub message: String,
+}
+
 /// Commits a clock in, a clock out or an ordinary message, with an entry in
-/// the work log. Returns the commit message.
-pub fn commit(repo: &Repo, config: &Config, punch: Option<Punch>) -> Result<String> {
+/// the work log.
+pub fn commit(repo: &Repo, config: &Config, punch: Option<Punch>) -> Result<Committed> {
     let note = config.commit.message.as_deref().unwrap_or_default();
     let log = &config.work_log;
     let (message, entry) = match punch {
@@ -34,14 +40,14 @@ pub fn commit(repo: &Repo, config: &Config, punch: Option<Punch>) -> Result<Stri
 
     let path = repo.root().join(&log.filename);
     let before = prepend(&path, &entry)?;
-    repo.commit(&path, &message).inspect_err(|_| {
+    let hash = repo.commit(&path, &message).inspect_err(|_| {
         // so that trying again doesn't leave a second entry
         let _ = match &before {
             Some(before) => std::fs::write(&path, before),
             None => std::fs::remove_file(&path),
         };
     })?;
-    Ok(message)
+    Ok(Committed { hash, message })
 }
 
 fn clock_message(punch: Punch, note: &str, tminus: Option<&str>) -> Result<String> {

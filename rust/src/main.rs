@@ -10,7 +10,7 @@ use hourly::config::Config;
 use hourly::git::Repo;
 use hourly::report::Report;
 use hourly::time::{format_duration, format_time};
-use hourly::{punch, report::Work};
+use hourly::{punch, report::Work, timestamp};
 use jiff::tz::TimeZone;
 
 /// A simple hour tracker for git projects
@@ -24,7 +24,7 @@ use jiff::tz::TimeZone;
     arg_required_else_help = true
 )]
 #[command(
-    override_usage = "hourly <in|out|report> [KEY=VALUE]...\n       hourly commit.message=\"my work\""
+    override_usage = "hourly <in|out|report|timestamp> [KEY=VALUE]...\n       hourly commit.message=\"my work\""
 )]
 struct Cli {
     #[command(subcommand)]
@@ -41,6 +41,8 @@ enum Command {
     Out(Settings),
     /// List your sessions and add up the hours
     Report(Settings),
+    /// Complete pending OpenTimestamps proofs, and list them all
+    Timestamp(Settings),
 }
 
 #[derive(Args)]
@@ -67,6 +69,7 @@ fn run(cli: Cli) -> Result<()> {
         Some(Command::In(settings)) => commit(&here, &load(settings)?, Some(Punch::In)),
         Some(Command::Out(settings)) => commit(&here, &load(settings)?, Some(Punch::Out)),
         Some(Command::Report(settings)) => report(&here, &load(settings)?),
+        Some(Command::Timestamp(settings)) => timestamps(&here, &load(settings)?),
         None => {
             let config = load(cli.settings)?;
             let punch = match config.commit.clock.as_deref() {
@@ -82,15 +85,33 @@ fn run(cli: Cli) -> Result<()> {
 
 fn commit(here: &Repo, config: &Config, punch: Option<Punch>) -> Result<()> {
     let repo = Repo::discover(&here.root().join(&config.repo.gitdir))?;
-    let message = punch::commit(&repo, config, punch)?;
-    print(&format!("committed: {message}\n"))?;
+    let commit = punch::commit(&repo, config, punch)?;
+    print(&format!("committed: {}\n", commit.message))?;
     if punch.is_some() && config.timestamp.enabled {
-        eprintln!(
-            "Your time was recorded, but not timestamped: \
-             OpenTimestamps is not in the Rust version yet"
-        );
+        // failing to timestamp never stops the clock
+        match timestamp::stamp_commit(&repo, &config.timestamp, &commit.hash) {
+            Ok(()) => print(&format!("timestamped {}\n", timestamp::short(&commit.hash)))?,
+            Err(error) => eprintln!("Your time was recorded, but not timestamped: {error}"),
+        }
     }
     Ok(())
+}
+
+fn timestamps(here: &Repo, config: &Config) -> Result<()> {
+    let repo = Repo::discover(&here.root().join(&config.repo.gitdir))?;
+    timestamp::upgrade_all(&repo, &config.timestamp)?;
+    let proofs = timestamp::list(&repo, &config.timestamp)?;
+    if proofs.is_empty() {
+        return print(&format!(
+            "no timestamps in {}\n",
+            config.timestamp.directory
+        ));
+    }
+    let mut text = String::new();
+    for proof in proofs {
+        writeln!(text, "{proof}")?;
+    }
+    print(&text)
 }
 
 fn report(here: &Repo, config: &Config) -> Result<()> {

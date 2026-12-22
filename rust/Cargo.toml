@@ -1,6 +1,6 @@
 [package]
 name = "hourly"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 description = "A time tracking tool for git repos"
@@ -9,16 +9,21 @@ repository = "https://github.com/asherp/hourly"
 readme = "README.md"
 keywords = ["time-tracking", "timesheet", "git", "freelance", "cli"]
 categories = ["command-line-utilities", "development-tools"]
-exclude = ["tests/"] # they need the rest of hourly's repo
+exclude = ["tests/*.rs", "tests/common/"] # they need the rest of hourly's repo
 
 [dependencies]
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 csv = "1.4.0"
+getrandom = "0.4.4"
 jiff = "1.1.1"
 regex = "1.13.2"
+ripemd = "0.2.0"
 serde = { version = "1.0.230", features = ["derive"] }
+sha1 = "0.11.0"
+sha2 = "0.11.3"
 thiserror = "2.0.21"
+ureq = { version = "3.6.0", default-features = false, features = ["rustls", "platform-verifier"] }
 yaml_serde = "0.10.7"
 
 [dev-dependencies]

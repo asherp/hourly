@@ -28,19 +28,23 @@ This installs a command called `hourly`, like the Python version's. If you have 
 | `hourly commit.message="my work"` | the same |
 | `hourly out` | `hourly-out` |
 | `hourly report` | `hourly-report` |
+| `hourly timestamp` | `hourly-timestamp` |
 
 Settings are given in the same way, as in `hourly report repo.start_date="Jan 1, 2020" report.filename=sheet`.
 
 ## What is ported
 
 Clocking in and out, `T-30m` adjustments, the work log, and reports across branches, repos and people, including csv
-files. On hourly's own history the csv files are identical to the Python version's when run in UTC.
+files. With `timestamp.enabled`, clocking in and out makes
+[OpenTimestamps](https://github.com/asherp/hourly#timestamps) proofs, with nothing more to install. Each version can
+read and complete the other's proofs.
+
+On hourly's own history the csv files are identical to the Python version's when run in UTC.
 
 Not ported yet:
 
 * plots (`vis` settings are ignored)
 * `hourly report.timesheet=True`, earnings and invoices
-* OpenTimestamps proofs. With `timestamp.enabled`, hourly says that no proof was made
 
 ## Differences
 
@@ -61,10 +65,10 @@ cd rust
 cargo test
 ```
 
-To also compare reports with an installed Python version:
+To also compare reports and swap proofs with an installed Python version (`pip install "hourly[timestamps]"`):
 
 ```console
-HOURLY_REPORT=$(which hourly-report) cargo test --test python
+HOURLY_REPORT=$(which hourly-report) cargo test
 ```
 
 `src/defaults.yaml` is a copy of `hourly/cli/conf/hourly.yaml`, and a test checks that they stay the same.
