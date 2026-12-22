@@ -25,11 +25,11 @@ class Project:
             config.set_value('user', 'email', 'ada@example.com')
         self.repo.index.commit('first commit')
 
-    def run(self, command, *args, stdin = '', **env):
+    def run(self, command, *args, stdin = '', cwd = None, **env):
         code = "import sys; sys.argv[0] = {!r}; {}; run()".format(command, COMMANDS[command])
         result = subprocess.run(
             [sys.executable, '-c', code, *args],
-            cwd = self.path, env = {**os.environ, **env}, input = stdin,
+            cwd = cwd or self.path, env = {**os.environ, **env}, input = stdin,
             capture_output = True, text = True)
         assert result.returncode == 0, result.stdout + result.stderr
         return result.stdout

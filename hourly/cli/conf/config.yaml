@@ -6,7 +6,7 @@ defaults:
 
 hydra:
   run:
-    dir: ./hourly-outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    dir: ${hourly_root:}/.hourly/outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}
   help:
     # App name, override to match the name your app is known by
     app_name: hourly

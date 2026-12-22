@@ -6,7 +6,7 @@ from hourly import get_hours_worked, get_earnings, get_labor_range
 from hourly import plot_labor, get_current_user, get_clocks
 from hourly import invoice
 from hourly import get_local_timezone
-from hourly.cli.config import has_value, normalize_frequency, quote_overrides, to_yaml
+from hourly.cli.config import has_value, ignore_outputs, normalize_frequency, quote_overrides, to_yaml
 import plotly.graph_objs as go
 import plotly.offline as po
 from omegaconf import OmegaConf, DictConfig, ListConfig
@@ -138,6 +138,7 @@ def config_override(cfg):
     # change to the git directory of the original working dir
     original_path = hydra.utils.get_original_cwd()
     change_git_dir(original_path, verbosity = cfg.verbosity)
+    ignore_outputs(os.getcwd())
 
     # get the full path of the override file if available
     override_path = os.path.abspath(cfg.config_override)

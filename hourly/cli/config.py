@@ -4,12 +4,34 @@ import os
 import re
 import sys
 
+import git
 from hydra.core.override_parser.overrides_parser import OverridesParser
 from hydra.errors import HydraException
 from omegaconf import OmegaConf
 
 # hourly.yaml files written for older versions of hourly use ${env:NAME}
 OmegaConf.register_new_resolver('env', lambda name: os.environ[name], replace = True)
+
+
+def project_root():
+    """The base of the git repo, or the current directory outside of one"""
+    try:
+        return git.Repo(search_parent_directories = True).working_tree_dir or '.'
+    except git.InvalidGitRepositoryError:
+        return '.'
+
+
+# lets hydra write to the same .hourly folder from anywhere in the repo
+OmegaConf.register_new_resolver('hourly_root', project_root, replace = True)
+
+
+def ignore_outputs(root):
+    """Keeps run logs out of git, without changing the project's own .gitignore"""
+    outputs = os.path.join(root, '.hourly', 'outputs')
+    ignore_file = os.path.join(outputs, '.gitignore')
+    if os.path.isdir(outputs) and not os.path.exists(ignore_file):
+        with open(ignore_file, 'w') as contents:
+            contents.write('*\n')
 
 
 def allow_hydra_help():

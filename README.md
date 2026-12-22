@@ -160,6 +160,7 @@ pip install mkdocs mkdocs-material markdown-include mknotebooks
 
 * `repo.ignore` now works. In 0.3 the matching work was still counted, so your totals may go down if you use it.
 * In your own config files, `${env:NAME}` still works, but `${oc.env:NAME}` is now preferred.
+* Run logs now go in `.hourly/outputs`, which stays out of git by itself. You can delete any old `hourly-outputs` folders.
 * In plot settings, options that your version of plotly no longer has, such as `show_link`, are skipped.
 
 ### Tests

@@ -151,3 +151,24 @@ class BTCPayClient:
         stdin = 'yes\n', MY_HOST = 'https://my.host', BTCPAYSERVER_MERCHANT = 'token', PYTHONPATH = str(fake))
     assert "'host': 'https://my.host'" in output
     assert 'INVOICE usd 45.0' in output
+
+
+def test_run_logs_stay_out_of_git(project):
+    subfolder = project.path / 'src'
+    subfolder.mkdir()
+    old = project.path / 'hourly-outputs' / 'old.log'
+    old.parent.mkdir()
+    old.write_text('from hourly 0.3')
+
+    project.run('hourly-in', cwd = subfolder)
+
+    assert list((project.path / '.hourly' / 'outputs').glob('*/*/*.log'))
+    assert not list(subfolder.iterdir())
+    assert old.exists()
+    assert project.repo.untracked_files == ['hourly-outputs/old.log']
+
+
+def test_proofs_are_not_ignored_with_the_logs(project):
+    project.run('hourly-in')
+    assert project.repo.ignored('.hourly/outputs/x.log')
+    assert not project.repo.ignored('.hourly/timestamps/x.ots')
