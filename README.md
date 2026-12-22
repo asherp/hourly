@@ -137,7 +137,7 @@ Hourly is hosted on github under the Apache 2.0 license
 
 ### Requirements
 
-Hourly needs Python 3.10 or later. `pip` installs everything it needs:
+Hourly needs Python 3.8 or later. `pip` installs everything it needs:
 
 * pandas
 * gitpython
