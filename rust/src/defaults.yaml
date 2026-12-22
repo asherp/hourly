@@ -1,0 +1,84 @@
+config_override: hourly.yaml
+
+init: false
+
+repo:
+  gitdir: "."
+  start_date: null 
+  end_date: null 
+  errant_clocks: [] # list of commit hashes to skip
+  case_sensitive: False # should commit message filters be case-sensitive
+  ignore: null # ignore work containing string, ie 'pro bono'
+  match_logs: False # should all clock-ins be paired with clock-outs
+  branch: null # use currently checked out branch (only affects reports)
+  name: ''
+
+
+report:
+  repos:  # which repos to generate reports for
+    - ${repo} # use primary repo as default
+  grouping:
+    - repo
+    - branch
+    # - email
+    # - name
+  timesheet: false # print timesheet
+  work: false # print work log
+  filename: '???' # csv file to save report to
+  pandas:
+    display:
+      max_rows: null
+      max_columns: 10
+      max_colwidth: 45
+      width: 600
+
+
+commit:
+  clock: null # 'in' will update WorkLog.md and commit with message "clock-in"
+  tminus: null # '15m' will prepend 'T-15m' to commit message (ignored if clock is null)
+  message: '' # 'my message' will append 'my message' to commit message
+  identity: # how to identify contributors
+    - name
+    - email
+
+timestamp: # OpenTimestamps proofs of when you clocked in and out
+  enabled: false # requires pip install "hourly[timestamps]"
+  directory: .hourly/timestamps # where proofs are kept in the repo
+  timeout: 10 # seconds to wait for each calendar
+  calendars:
+    - https://a.pool.opentimestamps.org
+    - https://b.pool.opentimestamps.org
+    - https://a.pool.eternitywall.com
+
+compensation: [] # sets wages and currency per developer
+
+work_log: 
+  filename: WorkLog.md
+  header_depth: 1 # determines markdown header size
+  bullet: '*'
+
+vis: # set to null to prevent plotting
+  frequency: '1 D' # start small - experienced users can override
+  normalize: # 5.714 for 40 hr week
+  plotly: # plotly keywords
+    figure:
+      hovermode: 'x'
+      margin:
+        pad: 0
+    plot:
+      validate: True
+      output_type: file
+      include_plotlyjs: 'cdn'
+      filename: hourly-work.html
+      auto_open: True
+      image: Null
+      image_filename: plot_image
+      # image_width: 800
+      # image_height: 600
+      config: Null
+      include_mathjax: 'cdn'
+      auto_play: True
+      animation_opts: Null
+
+handle_errors: exit # or raise
+verbosity: 0
