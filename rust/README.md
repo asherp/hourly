@@ -4,16 +4,18 @@ A port of [hourly](https://github.com/asherp/hourly), the time tracker for git p
 messages and `hourly.yaml`, and writes the same work log, so you can switch between this and the Python version in one
 repo.
 
+This is an early version, and [some parts are not ported yet](#what-is-ported).
+
 It is one program with no Python to install, and a library (`hourly`) for other Rust programs to use. It runs your own
 `git`, so your hooks and commit signing apply.
 
 ## Install
 
-It is not on crates.io yet. From the base of the hourly repo:
-
 ```console
-cargo install --path rust
+cargo install hourly
 ```
+
+Or, from the base of the hourly repo, `cargo install --path rust`.
 
 This installs a command called `hourly`, like the Python version's. If you have both, the one that comes first in your
 `PATH` runs.
