@@ -8,6 +8,7 @@ This module handles:
 """
 from hourly.hourly import get_labor_description, get_hours_worked
 from omegaconf import OmegaConf
+from hourly.cli.config import has_value, to_yaml
 import sys
 from os import path
 import os
@@ -104,12 +105,12 @@ def initialize_btcpay(cfg):
     if save_configuration.lower() == 'yes':
         btcpay_filename = input("enter configuration file name (leave blank for btcpay.yaml):")
         with open(btcpay_filename, 'w') as btcpay_file:
-            btcpay_file.write(btcpay.pretty())
+            btcpay_file.write(to_yaml(btcpay))
             print("btcpay config written to {}".format(btcpay_filename))
             print("Do not commit {} to your repo! List ig in .gitignore just to be safe".format(btcpay_filename))
     
     print("Your btcpay configuration is given below:\n")
-    print(btcpay.pretty())
+    print(to_yaml(btcpay))
 
 
 
@@ -124,7 +125,7 @@ def get_btcpay_invoice(cfg, labor, current_user, earnings):
 
     # hours_worked = get_hours_worked(labor)
 
-    if 'currency' not in btcpay.invoice:
+    if not has_value(btcpay.invoice, 'currency'):
     # if 'currency' in btcpay.invoice:
         if len(earnings) > 0:
             currency = input('choose currency {}:'.format(earnings))
@@ -133,19 +134,19 @@ def get_btcpay_invoice(cfg, labor, current_user, earnings):
         else:
             raise IOError("Must specify invoice.currency (e.g. USD, BTC) or compensation currency")
 
-    if 'price' not in btcpay.invoice:
+    if not has_value(btcpay.invoice, 'price'):
         if btcpay.invoice.currency in earnings:
             # can be fractions of btc
-            earnings = earnings[currency] 
+            earnings = earnings[btcpay.invoice.currency]
         else:
             raise IOError("Must specify compensation wage or invoice.price")
         btcpay.invoice.price = earnings
 
-    if 'itemDesc' not in btcpay.invoice:
+    if not has_value(btcpay.invoice, 'itemDesc'):
         btcpay.invoice.itemDesc = get_labor_description(labor)
 
 
-    print(btcpay.invoice.pretty(resolve = True))
+    print(to_yaml(btcpay.invoice, resolve = True))
     user_confirms = input("Is this correct? (yes/n): ")
     if user_confirms.lower() != 'yes':
         print("Ok, try again later")
@@ -157,7 +158,7 @@ def get_btcpay_invoice(cfg, labor, current_user, earnings):
     result = OmegaConf.create(invoice)
 
     if btcpay.return_status:
-        print(result.pretty())
+        print(to_yaml(result))
 
     return result
 

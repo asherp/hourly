@@ -5,6 +5,7 @@ This module handles the following:
 * generates stripe invoices
 """
 from omegaconf import OmegaConf
+from hourly.cli.config import has_value, to_yaml
 import logging
 import sys
 import decimal
@@ -25,7 +26,7 @@ def get_stripe_invoice(cfg, labor, current_user, earnings):
 
 
     stripe_ = cfg.invoice.stripe
-    if 'email' not in stripe_.customer:
+    if not has_value(stripe_.customer, 'email'):
         raise IOError("invoice.stripe.customer.email required for stripe invoicing")
 
     logger = logging.getLogger('stripe')
@@ -33,7 +34,7 @@ def get_stripe_invoice(cfg, labor, current_user, earnings):
 
     stripe.api_key = stripe_.secret_key
 
-    if 'customer_id' not in stripe_:
+    if not has_value(stripe_, 'customer_id'):
         print("creating new customer")    
         customer = stripe.Customer.create(**cfg.invoice.stripe.customer)
         stripe_.customer_id = customer['id']
@@ -43,7 +44,7 @@ def get_stripe_invoice(cfg, labor, current_user, earnings):
     stripe_.invoice.customer = stripe_.customer_id
 
 
-    if 'currency' not in stripe_.invoice_item:
+    if not has_value(stripe_.invoice_item, 'currency'):
         if len(earnings) > 0:
             currency = input('choose currency {}:'.format(earnings))
             if currency not in earnings:
@@ -56,7 +57,7 @@ def get_stripe_invoice(cfg, labor, current_user, earnings):
         stripe_.invoice_item.currency = stripe_.invoice_item.currency.lower()
 
 
-    if 'amount' not in stripe_.invoice_item:
+    if not has_value(stripe_.invoice_item, 'amount'):
         if len(earnings) > 0:
             earnings_ = decimal.Decimal(earnings[stripe_.invoice_item.currency])
         else:
@@ -67,14 +68,14 @@ def get_stripe_invoice(cfg, labor, current_user, earnings):
         earnings_ = int(100*float(earnings_.quantize(cent, rounding = decimal.ROUND_UP)))
         stripe_.invoice_item.amount = earnings_
 
-    if 'description' not in stripe_.invoice_item:
+    if not has_value(stripe_.invoice_item, 'description'):
         stripe_.invoice_item.description = get_labor_description(labor)
 
 
     if stripe_.send_invoice:
         stripe_.invoice.auto_advance = False
 
-    print(cfg.invoice.stripe.pretty())
+    print(to_yaml(cfg.invoice.stripe))
     user_confirms = input("Is this correct? (yes/n): ")
     if user_confirms.lower() != 'yes':
         print("Ok, try again later")
@@ -93,12 +94,12 @@ def get_stripe_invoice(cfg, labor, current_user, earnings):
         result = OmegaConf.create(invoice)
 
     if stripe_.return_status:
-        print(result.pretty())
+        print(to_yaml(result))
     else:
         print("Success!")
         print("Invoice will be sent to {}".format(result.customer_email))
 
-    if 'hosted_invoice_url' in result:
+    if has_value(result, 'hosted_invoice_url'):
         print("Invoice may be paid at {}".format(result.hosted_invoice_url))
 
     print("View your invoice at https://dashboard.stripe.com")

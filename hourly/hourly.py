@@ -44,7 +44,7 @@ def get_work_commits(repo_addr, ascending=True, tz=None, branch=None):
     work = pd.DataFrame.from_records(logs, columns = ['time', 'message', 'hash', 'name', 'email'])
 
     work.time = pd.DatetimeIndex([pd.Timestamp(i).tz_convert(tz) for i in work.time])
-    work.set_index('time', inplace = True)
+    work = work.set_index('time')
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         work = work.sort_index(ascending = ascending)
@@ -107,14 +107,10 @@ def get_labor(clocked,
             print('pay period: {} -> {}'.format(*clocked.index[[0,-1]]))
    
     clock_in = commit_filter(clocked, ['clock-in', 'clock in'], case_sensitive = case_sensitive).reset_index()
-    clock_in.rename(dict(time = 'TimeIn', message = 'LogIn'), 
-                    axis = 'columns', 
-                    inplace = True)
+    clock_in = clock_in.rename(columns = dict(time = 'TimeIn', message = 'LogIn'))
     
     clock_out = commit_filter(clocked, ['clock-out', 'clock out'], case_sensitive = case_sensitive).reset_index()
-    clock_out.rename(dict(time = 'TimeOut', message = 'LogOut'),
-                     axis = 'columns',
-                     inplace = True)
+    clock_out = clock_out.rename(columns = dict(time = 'TimeOut', message = 'LogOut'))
     
     if match_logs:
         try:
@@ -123,16 +119,15 @@ def get_labor(clocked,
             raise ValueError("In/Out logs do not match: clock ins:{}, clock outs:{}".format(len(clock_in), len(clock_out)))
     else:
         if len(clock_in) == len(clock_out) + 1:
-            clock_in.drop(clock_in.tail(1).index, inplace=True) # drop last rows
+            clock_in = clock_in.drop(clock_in.tail(1).index) # drop last rows
 
     
     labor = pd.concat([clock_in[['TimeIn','LogIn']], clock_out], axis = 1)
-    labor.dropna(inplace=True)
+    labor = labor.dropna()
     labor = labor.assign(TimeDelta = labor.TimeOut - labor.TimeIn)
     labor = labor.assign(Hours = labor['TimeDelta'].apply(lambda x: x.total_seconds()/3600.))
     
     if ignore is not None:
-        ignore = ignore.encode('ascii','ignore')
         if verbose:
             print('ignoring {}'.format(ignore))
         try:

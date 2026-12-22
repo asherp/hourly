@@ -6,10 +6,13 @@ from hourly import get_hours_worked, get_earnings, get_labor_range
 from hourly import plot_labor, get_current_user, get_clocks
 from hourly import invoice
 from hourly import get_local_timezone
+from hourly.cli.config import has_value, ignore_outputs, normalize_frequency, quote_overrides, to_yaml
 import plotly.graph_objs as go
 import plotly.offline as po
 from omegaconf import OmegaConf, DictConfig, ListConfig
 import hydra
+from hydra.core.hydra_config import HydraConfig
+from hydra.core.override_parser.overrides_parser import OverridesParser
 from os import path
 import os
 import sys
@@ -17,6 +20,7 @@ import logging
 import copy
 import numpy as np
 import datetime
+import inspect
 
 def handle_errors(cfg, error_msg = None):
     if error_msg is not None:
@@ -66,7 +70,7 @@ def process_commit(cfg, work, repo):
             if cfg.commit.clock.lower() == 'in':
                 last_in = is_clocked_in(work)
                 if last_in is not None:
-                    time_since_in = pd.datetime.now(last_in.tzinfo) - last_in
+                    time_since_in = datetime.datetime.now(last_in.tzinfo) - last_in
                     raise IOError(
                         "You are still clocked in!\n" + \
                         "\tlast clock in: {}  ({:.2f} hours ago)".format(
@@ -79,14 +83,14 @@ def process_commit(cfg, work, repo):
                         commit_message = "clock-in: {}".format(commit_message)
                     log_message = "\n{} {}: {}\n\n".format(
                         header_depth, 
-                        pd.datetime.now(), 
+                        datetime.datetime.now(), 
                         commit_message)
                     print("clocking in with message: {} ".format(commit_message))
 
             elif cfg.commit.clock.lower() == 'out': # prevent clock in and out at the same time
                 last_out = is_clocked_out(work)
                 if last_out is not None:
-                    time_since_out = pd.datetime.now(last_out.tzinfo) - last_out
+                    time_since_out = datetime.datetime.now(last_out.tzinfo) - last_out
                     raise IOError(
                         "You already clocked out!\n" + \
                         "\tlast clock out: {} ({:.2f} hours ago)".format(
@@ -99,7 +103,7 @@ def process_commit(cfg, work, repo):
                         commit_message = "clock-out: {}".format(commit_message)
                     log_message = "{} {}: {}\n\n".format(
                         header_depth,
-                        pd.datetime.now(),
+                        datetime.datetime.now(),
                         commit_message)
                     print("clocking out with message: {} ".format(commit_message))
             else:
@@ -120,7 +124,7 @@ def flatten_dict(d, sep = '.'):
     returns [{k.sub_key:v},...]
     '''
     
-    return pd.io.json.json_normalize(d, sep=sep).to_dict(orient='records')[0]
+    return pd.json_normalize(d, sep=sep).to_dict(orient='records')[0]
 
 
 def config_override(cfg):
@@ -134,9 +138,13 @@ def config_override(cfg):
     # change to the git directory of the original working dir
     original_path = hydra.utils.get_original_cwd()
     change_git_dir(original_path, verbosity = cfg.verbosity)
+    ignore_outputs(os.getcwd())
 
     # get the full path of the override file if available
     override_path = os.path.abspath(cfg.config_override)
+
+    # overrides may add keys, such as invoice settings
+    OmegaConf.set_struct(cfg, False)
 
     if path.exists(override_path):
         if cfg.verbosity > 0:
@@ -148,20 +156,36 @@ def config_override(cfg):
         if cfg.verbosity > 0:
             print("override path does not exist: {}".format(override_path))
 
-    # merge in command line arguments
-    cli_conf = OmegaConf.from_cli()
-    cfg = OmegaConf.merge(cfg, cli_conf)
+    # command line arguments take priority over the override file
+    apply_cli_overrides(cfg)
 
     return cfg
 
+def apply_cli_overrides(cfg):
+    """Reapplies the command line arguments that hydra has already parsed"""
+    hydra_cfg = HydraConfig.get()
+    parser = OverridesParser.create()
+    for override in parser.parse_overrides(list(hydra_cfg.overrides.task)):
+        if override.key_or_group in hydra_cfg.runtime.choices:
+            continue # a config group such as invoice=stripe, already composed
+        if override.is_delete():
+            continue
+        OmegaConf.update(cfg, override.key_or_group, override.value())
+
 def get_user_work(work, current_user, identifier):
     for user_id, user_work in work.groupby(identifier):
-        if user_id == current_user:
+        if group_name(user_id) == current_user:
             return user_work
+
+def group_name(key):
+    """pandas labels groups with a tuple, even when grouping by one column"""
+    if isinstance(key, tuple) and len(key) == 1:
+        return key[0]
+    return key
 
 def resolve(cfg):
     """Expands a configuration, interpolating variables"""
-    cfg_dict = cfg.to_container(resolve = True)
+    cfg_dict = OmegaConf.to_container(cfg, resolve = True)
     return OmegaConf.create(cfg_dict)
 
 
@@ -176,7 +200,7 @@ def localize(t):
 
 def get_avg_time(cfg, labor, total_hours):
 
-    tdelta = labor.set_index('TimeIn').TimeDelta.groupby(pd.Grouper(freq = cfg.vis.frequency)).sum()
+    tdelta = labor.set_index('TimeIn').TimeDelta.groupby(pd.Grouper(freq = normalize_frequency(cfg.vis.frequency))).sum()
     
     tmin = tdelta.index.min()
     tmax = tdelta.index.max()
@@ -198,48 +222,50 @@ def get_avg_time(cfg, labor, total_hours):
 
 
 def divide_labor(cfg, labor):
-    """divides labor among multiple repo names"""
-    rows = []
-    for _, row in labor.iterrows():
-        if isinstance(row.repo, tuple):
-            if cfg.verbosity > 1:
-                print("!!!!!!!Found multiple names {} !!!!!!".format(row.repo))
-            #  divide evenly among the tags
-            tag_count = len(row.repo)
-            row_tag = row
-            row_tag.TimeDelta = row.TimeDelta/tag_count
-            row_tag.Hours = row.Hours/tag_count
-            for repo_name in row.repo:
-                row_tag.repo = repo_name
-                rows.append(pd.DataFrame(row_tag).T)
-                if cfg.verbosity > 1:
-                    print('  appending {}'.format(repo_name))
-        else:
-            if cfg.verbosity > 1:
-                print('appending {}'.format(row.repo))
-            rows.append(pd.DataFrame(row).T)
-    return pd.concat(rows)
+    """divides labor evenly among multiple repo names"""
+    shares = labor.repo.apply(lambda repo: len(repo) if isinstance(repo, tuple) else 1)
+    if cfg.verbosity > 1:
+        print('dividing {} sessions among multiple names'.format((shares > 1).sum()))
+    labor = labor.assign(TimeDelta = labor.TimeDelta/shares, Hours = labor.Hours/shares)
+    return labor.explode('repo')
+
+def write_plot(cfg, fig):
+    """applies the user's plotly settings and writes the figure to file"""
+    fig.update_layout(**OmegaConf.to_container(cfg.vis.plotly.figure))
+
+    plot_options = OmegaConf.to_container(cfg.vis.plotly.plot)
+    plot_options['filename'] = os.path.abspath(cfg.vis.plotly.plot.filename)
+
+    # plotly drops options over time (e.g. show_link), so skip any it no longer has
+    supported = inspect.signature(po.plot).parameters
+    plot_options = {k: v for k, v in plot_options.items() if k in supported}
+
+    div = po.plot(fig, **plot_options)
+    if cfg.vis.plotly.plot.output_type.lower() == 'div':
+        with open(plot_options['filename'], 'w') as div_output:
+            div_output.write(div)
+            div_output.write('\n')
 
 def run_report(cfg):
     if cfg.verbosity > 1:
-        print(cfg.pretty())
+        print(to_yaml(cfg))
 
     repos = resolve(cfg.report.repos)
 
-    if 'start_date' in cfg.repo:
+    if has_value(cfg.repo, 'start_date'):
         start_date = pd.to_datetime(cfg.repo.start_date)
         start_date = localize(start_date)
     else:
         start_date = None
         
 
-    if 'end_date' in cfg.repo:
+    if has_value(cfg.repo, 'end_date'):
         end_date = pd.to_datetime(cfg.repo.end_date)
         end_date = localize(end_date)
     else:
         end_date = None
 
-    if 'pandas' in cfg.report:
+    if has_value(cfg.report, 'pandas'):
         pd_opts = flatten_dict(
             OmegaConf.to_container(cfg.report.pandas)) 
         for k,v in pd_opts.items():
@@ -250,7 +276,7 @@ def run_report(cfg):
     if type(cfg.commit.identity) is str:
         identifier = [cfg.commit.identity]
     else:
-        identifier = cfg.commit.identity.to_container()
+        identifier = list(cfg.commit.identity)
 
     labor = pd.DataFrame()
 
@@ -262,7 +288,7 @@ def run_report(cfg):
             if type(repo_conf.branch) is str:
                 branches = [repo_conf.branch]
             else:
-                branches = repo_conf.branch.to_container()
+                branches = list(repo_conf.branch)
         else:
             branches = [None]
     
@@ -289,7 +315,7 @@ def run_report(cfg):
         if cfg.verbosity > 1:
             print('removing duplicates by hash')
 
-        work.drop_duplicates('hash', inplace=True)
+        work = work.drop_duplicates('hash')
 
         print('unique branches:', work['branch'].unique())
     
@@ -313,7 +339,7 @@ def run_report(cfg):
             clocks = clocks.assign(repo = [tuple(repo_conf.name)]*len(clocks))
         else:
             clocks = clocks.assign(repo=repo_conf.name)
-        clocks.sort_index(inplace=True)
+        clocks = clocks.sort_index()
         clocks = clocks.loc[start_date:].loc[:end_date]
 
         print('clock columns:{}'.format(clocks.columns))  
@@ -322,6 +348,7 @@ def run_report(cfg):
 
 
         for user_id, user_work in clocks.groupby(identifier):
+            user_id = group_name(user_id)
             # if type(user_id) is tuple:
             #     for i, identifier_ in enumerate(identifier):
             #         id_dict[identifier_] = user_id[i]
@@ -345,14 +372,14 @@ def run_report(cfg):
 
             labor = pd.concat((labor, user_labor))
 
-    if 'filename' in cfg.report:
+    if has_value(cfg.report, 'filename'):
         # ToDo: replace 'total' prefix with user ids
         save_report(cfg, labor, 'total')
 
     if type(cfg.report.grouping) is str:
         report_grouping = [cfg.report.grouping]
     else:
-        report_grouping = cfg.report.grouping.to_container()
+        report_grouping = list(cfg.report.grouping)
 
     hours = []
     plot_traces = []
@@ -366,6 +393,7 @@ def run_report(cfg):
     labor = divide_labor(cfg, labor)
 
     for labor_id, labor_ in labor.groupby(report_grouping):
+        labor_id = group_name(labor_id)
         hours_worked = get_hours_worked(labor_)
         dt = labor_.TimeDelta.sum()
         print("{0}: {1} sessions, {2}, {3:.2f} hours worked".format(labor_id, len(labor_), dt, round(hours_worked,2)))
@@ -387,7 +415,7 @@ def run_report(cfg):
 
 
 
-    if 'vis' in cfg:
+    if has_value(cfg, 'vis'):
         total_hours = sum(hours)
         avg_time, tmin, tmax = get_avg_time(cfg, labor, total_hours)
 
@@ -399,6 +427,7 @@ def run_report(cfg):
             norm = 1    
 
         for labor_id, labor_ in labor.groupby(report_grouping):
+            labor_id = group_name(labor_id)
             if type(labor_id) == tuple:
                 try:
                     plot_label = "<br>".join(labor_id)
@@ -409,7 +438,7 @@ def run_report(cfg):
 
             labor_trace = plot_labor(
                 labor_,
-                cfg.vis.frequency,
+                normalize_frequency(cfg.vis.frequency),
                 name = plot_label,
                 norm = norm)
             plot_traces.append(labor_trace)
@@ -420,7 +449,7 @@ def run_report(cfg):
         fig = go.Figure(plot_traces)
 
         
-        avg_x = pd.date_range(start = tmin, end = tmax, freq = cfg.vis.frequency)
+        avg_x = pd.date_range(start = tmin, end = tmax, freq = normalize_frequency(cfg.vis.frequency))
 
 
         avg_trace = go.Scatter(
@@ -439,28 +468,15 @@ def run_report(cfg):
             title = plot_title, 
             yaxis = dict(title_text = 'hours per {}'.format(cfg.vis.frequency)))
 
-        # override figure with plotly figure kwargs
-        fig.update_layout(**OmegaConf.to_container(cfg.vis.plotly.figure)) 
-
-        # plot_filename = hydra.utils.to_absolute_path(
-        #     cfg.vis.plotly.plot.filename)
-        plot_filename = os.path.abspath(cfg.vis.plotly.plot.filename)
-        plot_options = OmegaConf.to_container(cfg.vis.plotly.plot)
-        plot_options['filename'] = plot_filename
-        # include plotly plot kwargs
-        div = po.plot(fig, **plot_options)
-        if cfg.vis.plotly.plot.output_type.lower() == 'div':
-            with open(plot_filename, 'w') as div_output:
-                div_output.write(div)
-                div_output.write('\n')
+        write_plot(cfg, fig)
 
 
 
 def run(cfg):
     if cfg.verbosity > 1:
-        print(cfg.pretty())
+        print(to_yaml(cfg))
     if cfg.init:
-        if 'invoice' in cfg:
+        if has_value(cfg, 'invoice'):
             if 'btcpay' in cfg.invoice:
                 from hourly.invoice.btcpay import initialize_btcpay
                 initialize_btcpay(cfg)
@@ -471,7 +487,7 @@ def run(cfg):
             #     sys.exit()
             else:
                 print('No method to initialize this invoice type')
-                print(cfg.invoice.pretty())
+                print(to_yaml(cfg.invoice))
                 sys.exit()
         else:
             print('no invoice set to initialize')
@@ -488,18 +504,18 @@ def run(cfg):
     current_user = get_current_user(repo)
     current_user_id = identify_user(current_user, cfg)
 
-    if 'start_date' in cfg.repo:
-        start_date = pd.to_datetime(cfg.repo.start_date)
+    if has_value(cfg.repo, 'start_date'):
+        start_date = localize(pd.to_datetime(cfg.repo.start_date))
     else:
         start_date = work.index[0]
         
 
-    if 'end_date' in cfg.repo:
-        end_date = pd.to_datetime(cfg.repo.end_date)
+    if has_value(cfg.repo, 'end_date'):
+        end_date = localize(pd.to_datetime(cfg.repo.end_date))
     else:
         end_date = work.index[-1]  
 
-    if 'pandas' in cfg.report:
+    if has_value(cfg.report, 'pandas'):
         pd_opts = flatten_dict(
             OmegaConf.to_container(cfg.report.pandas)) 
         for k,v in pd_opts.items():
@@ -509,6 +525,7 @@ def run(cfg):
     if cfg.report.work:
         try:
             for user_id, user_work in work.groupby(identifier):
+                user_id = group_name(user_id)
                 print("\nWork for {}".format(user_id))
 
                 # handle case where start and end dates have different utc offsets
@@ -526,12 +543,15 @@ def run(cfg):
             errant_clocks = cfg.repo.errant_clocks,
             case_sensitive = cfg.repo.case_sensitive)
 
-    if 'commit' in cfg:
-        if ('clock' in cfg.commit) | (len(cfg.commit.message) > 0):
+    if has_value(cfg, 'commit'):
+        if has_value(cfg.commit, 'clock') | (len(cfg.commit.message) > 0):
             
             user_work = get_user_work(clocks, current_user_id, identifier)
             try:
-                process_commit(cfg, user_work, repo)
+                commit = process_commit(cfg, user_work, repo)
+                if cfg.timestamp.enabled and has_value(cfg.commit, 'clock'):
+                    from hourly.timestamp import timestamp_commit
+                    timestamp_commit(cfg, repo, commit)
             except IOError as error_msg:
                 print("Could not process commit for {}:\n{}".format(current_user_id, error_msg))
                 sys.exit()
@@ -548,9 +568,8 @@ def run(cfg):
         total_hours = 0
         plot_traces = []
         for user_id, user_work in clocks.groupby(identifier):
+            user_id = group_name(user_id)
             print("\nProcessing timesheet for {}".format(user_id))
-            if cfg.repo.ignore is not None:
-                ignore = cfg.repo.ignore.encode('ascii','ignore')
             labor = get_labor(
                 user_work.drop(['name','email'], axis = 1),
                 ignore = cfg.repo.ignore, 
@@ -574,12 +593,12 @@ def run(cfg):
                     earnings = get_earnings(hours_worked, compensation.wage) 
                     print(pd.Series(earnings).to_string())
 
-                if 'filename' in cfg.report:
+                if has_value(cfg.report, 'filename'):
                     save_report(cfg, labor, user_id)
 
                 if user_id == current_user_id:
                     print('current user:{}'.format(user_id))
-                    if 'invoice' in cfg:
+                    if has_value(cfg, 'invoice'):
                         if cfg.verbosity > 0:
                             print('processing your invoice')
                         try:
@@ -603,14 +622,14 @@ def run(cfg):
                                     earnings)
                             else:
                                 print('hourly cannot process this invoice type yet:')
-                                print(cfg.invoice.pretty())
+                                print(to_yaml(cfg.invoice))
                         except IOError as m:
                             print("Could not generate invoice: {}".format(m))
                             sys.exit()
                 else:
                     print("{} is not the current user".format(user_id))
                         
-                if 'vis' in cfg:
+                if has_value(cfg, 'vis'):
                     if type(user_id) == tuple:
                         plot_label = "<br>".join(user_id)
                     else:
@@ -618,33 +637,20 @@ def run(cfg):
 
                     user_trace = plot_labor(
                         labor,
-                        cfg.vis.frequency,
+                        normalize_frequency(cfg.vis.frequency),
                         name = plot_label)
                     plot_traces.append(user_trace)
             else:
                 print('No data for {} to {}'.format(start_date, end_date))
 
-        if 'vis' in cfg:
+        if has_value(cfg, 'vis'):
             plot_title = "total hours commited: {0:.2f}".format(total_hours)
             fig = go.Figure(plot_traces)
             fig.update_layout(
                 title = plot_title, 
                 yaxis = dict(title_text = 'hours per {}'.format(cfg.vis.frequency)))
 
-            # override figure with plotly figure kwargs
-            fig.update_layout(**OmegaConf.to_container(cfg.vis.plotly.figure)) 
-
-            # plot_filename = hydra.utils.to_absolute_path(
-            #     cfg.vis.plotly.plot.filename)
-            plot_filename = os.path.abspath(cfg.vis.plotly.plot.filename)
-            plot_options = OmegaConf.to_container(cfg.vis.plotly.plot)
-            plot_options['filename'] = plot_filename
-            # include plotly plot kwargs
-            div = po.plot(fig, **plot_options)
-            if cfg.vis.plotly.plot.output_type.lower() == 'div':
-                with open(plot_filename, 'w') as div_output:
-                    div_output.write(div)
-                    div_output.write('\n')
+            write_plot(cfg, fig)
 
 
 
@@ -656,7 +662,7 @@ def get_compensation(cfg, identifier, user_id):
     if len(compensation) > 0:
         try:
             for user_, comp in compensation.groupby(identifier):
-                if user_ == user_id:
+                if group_name(user_) == user_id:
                     return OmegaConf.create(comp.iloc[0].to_dict())
         except KeyError:
             error_msg = "Problem getting compensation:"
@@ -694,15 +700,16 @@ def change_git_dir(directory, verbosity = 0):
     os.chdir(gitdir)
 
 
-@hydra.main(config_path="conf/config.yaml", strict = True)
+@hydra.main(config_path="conf", config_name="config", version_base="1.3")
 def main(cfg):
     cfg = config_override(cfg)
     run(cfg)
 
 def entry():
+    quote_overrides(sys.argv)
     main()
 
-@hydra.main(config_path="conf/config.yaml", strict = True)
+@hydra.main(config_path="conf", config_name="config", version_base="1.3")
 def cli_in(cfg):
     cfg = config_override(cfg)
     cfg.commit.clock = 'in'
@@ -713,10 +720,11 @@ def cli_in(cfg):
 
 
 def hourly_in():
+    quote_overrides(sys.argv)
     cli_in()
 
 
-@hydra.main(config_path="conf/config.yaml", strict = True)
+@hydra.main(config_path="conf", config_name="config", version_base="1.3")
 def cli_out(cfg):
     cfg = config_override(cfg)
 
@@ -727,10 +735,11 @@ def cli_out(cfg):
     run(cfg)
 
 def hourly_out():
+    quote_overrides(sys.argv)
     cli_out()
 
 
-@hydra.main(config_path="conf/config.yaml", strict = True)
+@hydra.main(config_path="conf", config_name="config", version_base="1.3")
 def cli_report(cfg):
 
     # apply custom override
@@ -740,7 +749,8 @@ def cli_report(cfg):
     run_report(cfg)
 
 def hourly_report():
+    quote_overrides(sys.argv)
     cli_report()
 
 if __name__ == "__main__":
-    main()
+    entry()

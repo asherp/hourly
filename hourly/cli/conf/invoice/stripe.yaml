@@ -1,7 +1,8 @@
+# @package _global_
 invoice:
   # see https://stripe.com/docs/billing/invoices/create-invoice#python
   stripe:
-    secret_key: ${env:STRIPE_API_SECRET_KEY}
+    secret_key: ${oc.env:STRIPE_API_SECRET_KEY}
     customer:
       name: null
       email: null
