@@ -1,0 +1,68 @@
+# Hourly in Rust
+
+A port of [hourly](https://github.com/asherp/hourly), the time tracker for git projects. It reads the same commit
+messages and `hourly.yaml`, and writes the same work log, so you can switch between this and the Python version in one
+repo.
+
+It is one program with no Python to install, and a library (`hourly`) for other Rust programs to use. It runs your own
+`git`, so your hooks and commit signing apply.
+
+## Install
+
+It is not on crates.io yet. From the base of the hourly repo:
+
+```console
+cargo install --path rust
+```
+
+This installs a command called `hourly`, like the Python version's. If you have both, the one that comes first in your
+`PATH` runs.
+
+## Use
+
+| Rust | Python |
+| --- | --- |
+| `hourly in` | `hourly-in` |
+| `hourly commit.message="my work"` | the same |
+| `hourly out` | `hourly-out` |
+| `hourly report` | `hourly-report` |
+
+Settings are given in the same way, as in `hourly report repo.start_date="Jan 1, 2020" report.filename=sheet`.
+
+## What is ported
+
+Clocking in and out, `T-30m` adjustments, the work log, and reports across branches, repos and people, including csv
+files. On hourly's own history the csv files are identical to the Python version's when run in UTC.
+
+Not ported yet:
+
+* plots (`vis` settings are ignored)
+* `hourly report.timesheet=True`, earnings and invoices
+* OpenTimestamps proofs. With `timestamp.enabled`, hourly says that no proof was made
+
+## Differences
+
+* Clocking in twice, or any other refusal, exits with an error code. The Python version exits with 0.
+* An ordinary commit that mentions a clock, such as "fix the clock widget", doesn't change whether you are clocked in.
+  Neither does a date range in `hourly.yaml`.
+* A length of time that can't be read, such as `T-5` or `T-shirt`, is refused when you clock in or out. A report that
+  finds one names the commit.
+* Reports warn about shallow clones, clock-ins without a clock-out, and sessions that end before they start.
+* Local times follow daylight saving time. The Python version uses today's offset for the whole year. Hours are the
+  same, but a `start_date` or `end_date` can fall an hour earlier or later.
+* `repo.ignore` uses the [regex crate](https://docs.rs/regex/latest/regex/#syntax), which has no look-around.
+
+## Test
+
+```console
+cd rust
+cargo test
+```
+
+To also compare reports with an installed Python version:
+
+```console
+HOURLY_REPORT=$(which hourly-report) cargo test --test python
+```
+
+`src/defaults.yaml` is a copy of `hourly/cli/conf/hourly.yaml`, and a test checks that they stay the same.

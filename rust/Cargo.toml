@@ -1,0 +1,23 @@
+[package]
+name = "hourly"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "A time tracking tool for git repos"
+license = "Apache-2.0"
+repository = "https://github.com/asherp/hourly"
+readme = "README.md"
+publish = false # until the port is ready to release
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+csv = "1.4.0"
+jiff = "1.1.1"
+regex = "1.13.2"
+serde = { version = "1.0.230", features = ["derive"] }
+thiserror = "2.0.21"
+yaml_serde = "0.10.7"
+
+[dev-dependencies]
+tempfile = "3.27.0"
