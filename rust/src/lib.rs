@@ -7,9 +7,11 @@
 pub mod clock;
 pub mod config;
 pub mod git;
+pub mod ots;
 pub mod punch;
 pub mod report;
 pub mod time;
+pub mod timestamp;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -25,6 +27,9 @@ pub enum Error {
     /// clocking in while clocked in, or out while clocked out
     #[error("{0}")]
     AlreadyClocked(String),
+    /// a proof of when something was committed could not be made
+    #[error("{0}")]
+    Timestamp(String),
     #[error("{path}: {source}")]
     Io {
         path: String,

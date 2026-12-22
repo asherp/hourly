@@ -108,6 +108,12 @@ pub struct CommitConfig {
 #[derive(Debug, Clone, Deserialize)]
 pub struct TimestampConfig {
     pub enabled: bool,
+    /// where proofs are kept, from the base of the repo
+    pub directory: String,
+    /// seconds to wait for each calendar
+    pub timeout: f64,
+    #[serde(deserialize_with = "strings")]
+    pub calendars: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

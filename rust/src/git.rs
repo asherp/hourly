@@ -134,17 +134,56 @@ impl Repo {
             .ok_or_else(|| Error::Git(format!("could not read git's user: {ident}")))
     }
 
-    /// Commits a file, along with anything already staged
-    pub fn commit(&self, file: &Path, message: &str) -> Result<()> {
-        self.git([
-            OsStr::new("add"),
-            OsStr::new("--force"),
-            OsStr::new("--"),
-            file.as_os_str(),
-        ])?;
+    /// Commits a file, along with anything already staged. Returns the
+    /// commit's hash.
+    pub fn commit(&self, file: &Path, message: &str) -> Result<String> {
+        self.add(&[file.to_path_buf()])?;
         let args = ["commit", "--quiet", "--cleanup=verbatim", "--file=-"];
         check(self.run(args, Some(message))?)?;
+        self.git(["rev-parse", "HEAD"])
+    }
+
+    /// Commits only these files, leaving anything else that is staged alone.
+    /// Hooks and signing are skipped, as nobody wrote this commit.
+    pub fn commit_only(&self, files: &[PathBuf], message: &str) -> Result<()> {
+        self.add(files)?;
+        let options = [
+            "commit",
+            "--quiet",
+            "--no-verify",
+            "--no-gpg-sign",
+            "-m",
+            message,
+            "--",
+        ];
+        self.git(with_files(&options, files))?;
         Ok(())
+    }
+
+    fn add(&self, files: &[PathBuf]) -> Result<()> {
+        self.git(with_files(&["add", "--force", "--"], files))?;
+        Ok(())
+    }
+
+    /// The commit exactly as git stores it, or None if it isn't in this repo
+    pub fn raw_commit(&self, hash: &str) -> Result<Option<Vec<u8>>> {
+        if hash.is_empty() || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Ok(None);
+        }
+        let output = self.run(["cat-file", "commit", hash], None)?;
+        Ok(output.status.success().then_some(output.stdout))
+    }
+
+    /// The first line of a commit's message
+    pub fn subject(&self, hash: &str) -> Result<String> {
+        self.git([
+            "log",
+            "-1",
+            "--no-show-signature",
+            "--format=%s",
+            hash,
+            "--",
+        ])
     }
 
     fn git<A: AsRef<OsStr>>(&self, args: impl IntoIterator<Item = A>) -> Result<String> {
@@ -176,6 +215,12 @@ impl Repo {
         }
         child.wait_with_output().map_err(failed)
     }
+}
+
+fn with_files<'a>(args: &[&'a str], files: &'a [PathBuf]) -> Vec<&'a OsStr> {
+    let args = args.iter().map(|arg| OsStr::new(*arg));
+    args.chain(files.iter().map(|file| file.as_os_str()))
+        .collect()
 }
 
 fn check(output: Output) -> Result<String> {
