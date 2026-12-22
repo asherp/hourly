@@ -9,7 +9,7 @@ The proof of a commit cannot be part of that commit, so each proof is saved as
 object, so anyone with the repo can check it using the OpenTimestamps client:
 
     git cat-file commit <commit hash> > commit
-    ots verify -f commit <commit hash>.ots
+    ots verify -f commit .hourly/timestamps/<commit hash>.ots
 
 New proofs are pending. The calendar servers that receive them batch many
 hashes into one Bitcoin transaction, which usually takes a few hours. After

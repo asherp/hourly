@@ -43,7 +43,7 @@ commit:
 
 timestamp: # OpenTimestamps proofs of when you clocked in and out
   enabled: false # requires pip install "hourly[timestamps]"
-  directory: timestamps # where proofs are kept in the repo
+  directory: .hourly/timestamps # where proofs are kept in the repo
   timeout: 10 # seconds to wait for each calendar
   calendars:
     - https://a.pool.opentimestamps.org

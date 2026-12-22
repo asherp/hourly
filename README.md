@@ -81,7 +81,7 @@ timestamp:
   enabled: true
 ```
 
-Each time you clock in or out, hourly saves a proof in `timestamps/<commit hash>.ots` and commits it. If the
+Each time you clock in or out, hourly saves a proof in `.hourly/timestamps/<commit hash>.ots` and commits it. If the
 timestamp servers can't be reached, your time is still recorded, just without a proof.
 
 New proofs are pending until they are included in a Bitcoin block, which usually takes a few hours. After that, complete them with:
@@ -96,7 +96,7 @@ OpenTimestamps client (`pip install opentimestamps-client`), which needs access 
 
 ```console
 git cat-file commit <commit hash> > commit
-ots verify -f commit timestamps/<commit hash>.ots
+ots verify -f commit .hourly/timestamps/<commit hash>.ots
 ```
 
 A proof shows that a commit existed by a certain time, so a clock-in can't be backdated later. It does not show who made
@@ -231,7 +231,7 @@ timestamp:
   - https://a.pool.opentimestamps.org
   - https://b.pool.opentimestamps.org
   - https://a.pool.eternitywall.com
-  directory: timestamps
+  directory: .hourly/timestamps
   enabled: false
   timeout: 10
 vis:

@@ -79,8 +79,8 @@ def test_proofs_are_kept_in_the_repo(project, calendar):
         'first commit',
         'clock-in', 'timestamp {}\n'.format(clock_in.hexsha[:7]),
         'clock-out: done', 'timestamp {}\n'.format(clock_out.hexsha[:7])]
-    assert project.repo.git.ls_files('timestamps').split() == sorted(
-        'timestamps/{}.ots'.format(commit) for commit in (clock_in, clock_out))
+    assert project.repo.git.ls_files('.hourly/timestamps').split() == sorted(
+        '.hourly/timestamps/{}.ots'.format(commit) for commit in (clock_in, clock_out))
 
     # the extra commits must not be read as work
     assert '1 sessions' in project.run('hourly-report', 'vis=null')
@@ -88,7 +88,7 @@ def test_proofs_are_kept_in_the_repo(project, calendar):
     # the proof is for the commit as printed by git, and only a salted hash was sent
     raw = subprocess.check_output(['git', 'cat-file', 'commit', clock_in.hexsha], cwd = project.path)
     assert raw == commit_bytes(project.repo, clock_in.hexsha)
-    proof = read_proof(project.path / 'timestamps' / (clock_in.hexsha + '.ots'))
+    proof = read_proof(project.path / '.hourly' / 'timestamps' / (clock_in.hexsha + '.ots'))
     assert proof.file_digest == OpSHA256()(raw)
     assert proof.file_digest not in calendar.received
 
@@ -97,7 +97,7 @@ def test_upgrade(project, calendar):
     enable(project, calendar.url)
     project.run('hourly-in')
     clock_in = project.repo.commit('HEAD~1').hexsha
-    filename = project.path / 'timestamps' / (clock_in + '.ots')
+    filename = project.path / '.hourly' / 'timestamps' / (clock_in + '.ots')
 
     assert '{}  pending  clock-in'.format(clock_in[:7]) in project.run('hourly-timestamp')
     assert len(project.messages()) == 3  # nothing changed, so nothing to commit
@@ -110,7 +110,7 @@ def test_upgrade(project, calendar):
     assert '{}  in Bitcoin block 800000  clock-in'.format(clock_in[:7]) in project.run('hourly-timestamp')
     assert bitcoin_height(read_proof(filename)) == 800000
     assert project.messages()[-1] == 'timestamp upgrade\n'
-    assert list(project.repo.head.commit.stats.files) == ['timestamps/{}.ots'.format(clock_in)]
+    assert list(project.repo.head.commit.stats.files) == ['.hourly/timestamps/{}.ots'.format(clock_in)]
     assert project.repo.git.diff('--cached', '--name-only') == 'draft.txt'
 
 
@@ -123,13 +123,13 @@ def test_clock_works_without_calendars(project):
     enable(project, 'http://127.0.0.1:1')
     assert 'Your time was recorded, but not timestamped' in project.run('hourly-in')
     assert project.messages() == ['first commit', 'clock-in']
-    assert not (project.path / 'timestamps').exists()
+    assert not (project.path / '.hourly' / 'timestamps').exists()
 
 
 def test_altered_proof_is_reported(project, calendar):
     enable(project, calendar.url)
     project.run('hourly-in')
-    proofs = project.path / 'timestamps'
+    proofs = project.path / '.hourly' / 'timestamps'
     clock_in = project.repo.commit('HEAD~1').hexsha
     first = project.repo.commit('HEAD~2').hexsha
     (proofs / (clock_in + '.ots')).rename(proofs / (first + '.ots'))
