@@ -9,7 +9,7 @@ repo:
   name: hourly
   branch:
     - master
-    - multi-repo-conf
+    - dev
 
 
 report:

@@ -172,3 +172,22 @@ def test_proofs_are_not_ignored_with_the_logs(project):
     project.run('hourly-in')
     assert project.repo.ignored('.hourly/outputs/x.log')
     assert not project.repo.ignored('.hourly/timestamps/x.ots')
+
+
+def test_report_in_a_fresh_clone(worked, tmp_path):
+    """only the default branch has a local copy in a fresh clone"""
+    worked.repo.git.branch('-M', 'master')
+    worked.repo.git.checkout('-b', 'dev')
+    worked.commit('clock-in', '2026-03-02T09:00:00+0000')
+    worked.commit('clock-out', '2026-03-02T10:00:00+0000')
+    clone = worked.repo.clone(tmp_path / 'clone')
+    assert [branch.name for branch in clone.branches] == ['dev']
+
+    # shared commits are counted once
+    output = worked.run('hourly-report', 'vis=null', 'repo.branch=[master,dev]', 'report.grouping=[repo]', cwd = clone.working_tree_dir)
+    assert '4 sessions, 0 days 05:30:00, 5.50 hours worked' in output
+
+
+def test_unknown_branch(worked):
+    with pytest.raises(AssertionError, match = 'no branch called nope'):
+        worked.run('hourly-report', 'vis=null', 'repo.branch=nope')
