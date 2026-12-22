@@ -7,7 +7,9 @@ description = "A time tracking tool for git repos"
 license = "Apache-2.0"
 repository = "https://github.com/asherp/hourly"
 readme = "README.md"
-publish = false # until the port is ready to release
+keywords = ["time-tracking", "timesheet", "git", "freelance", "cli"]
+categories = ["command-line-utilities", "development-tools"]
+exclude = ["tests/"] # they need the rest of hourly's repo
 
 [dependencies]
 anyhow = "1.0.105"
