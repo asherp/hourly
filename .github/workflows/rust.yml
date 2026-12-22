@@ -9,6 +9,7 @@ on:
       - .github/workflows/rust.yml
   pull_request:
     paths: *paths
+  workflow_call: # publish-rust.yml runs these before a release
 
 permissions:
   contents: read
