@@ -1,0 +1,64 @@
+# Creating a GitHub release from master with a tag such as rust-0.1.1 runs the
+# Rust tests, then publishes to crates.io. Other tags are Python releases: see publish.yml.
+# crates.io trusts this file by name (a "trusted publisher"), so no token is stored here.
+# Renaming this file or the crates-io environment means updating the publisher on crates.io.
+name: Publish Rust
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: startsWith(github.event.release.tag_name, 'rust-')
+    uses: ./.github/workflows/rust.yml
+
+  check:
+    name: Check the package
+    if: startsWith(github.event.release.tag_name, 'rust-')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check that the release is on master and matches the version in Cargo.toml
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/master; then
+            echo "::error::$TAG is not on master"
+            exit 1
+          fi
+          version=$(cargo metadata --manifest-path rust/Cargo.toml --no-deps --format-version 1 | jq -r '.packages[0].version')
+          if [ "${TAG#rust-}" != "$version" ]; then
+            echo "::error::The release is tagged $TAG, but rust/Cargo.toml says $version"
+            exit 1
+          fi
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo publish --dry-run --locked --manifest-path rust/Cargo.toml
+
+  publish:
+    name: Publish to crates.io
+    needs: [test, check]
+    runs-on: ubuntu-24.04
+    environment:
+      name: crates-io
+      url: https://crates.io/crates/hourly
+    permissions:
+      contents: read
+      id-token: write # lets crates.io check that the upload comes from this workflow
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      # the check job already built the package, so no other code runs next to the token
+      - run: cargo publish --locked --no-verify --manifest-path rust/Cargo.toml
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

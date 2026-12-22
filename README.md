@@ -184,6 +184,8 @@ Pull requests go into `dev`, and releases are published from `master`:
 GitHub then runs the tests and publishes the package to PyPI. Nothing is published if a test fails, or if the tag is not
 on `master` or doesn't match the version.
 
+The [Rust version](https://github.com/asherp/hourly/tree/dev/rust) has its own releases, with tags such as `rust-0.1.1`.
+
 ## Configuration
 
 `Hourly` uses [`Hydra`](https://hydra.cc/docs/intro) for customized configuration. The full options are given by hourly's

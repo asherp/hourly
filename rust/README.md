@@ -68,3 +68,13 @@ HOURLY_REPORT=$(which hourly-report) cargo test --test python
 ```
 
 `src/defaults.yaml` is a copy of `hourly/cli/conf/hourly.yaml`, and a test checks that they stay the same.
+
+## Release
+
+1. Set the new `version` in `rust/Cargo.toml`, run `cargo check` in `rust/` to update `Cargo.lock`, and merge `dev` into
+   `master`.
+2. Create a GitHub release on `master`, tagged `rust-` and that version, such as `rust-0.1.1`. Untick "Set as the latest
+   release", so that the Python release stays the latest.
+
+GitHub then runs the tests and publishes the crate to crates.io. Nothing is published if a test fails, or if the tag is
+not on `master` or doesn't match the version. Tags without `rust-` are Python releases.

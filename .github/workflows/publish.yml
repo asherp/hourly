@@ -1,4 +1,5 @@
 # Creating a GitHub release from master runs the tests, then publishes to PyPI.
+# Tags that start with rust- are for the Rust version: see publish-rust.yml.
 # PyPI trusts this file by name (a "trusted publisher"), so no token is stored here.
 # Renaming this file or the pypi environment means updating the publisher on PyPI.
 name: Publish
@@ -12,10 +13,12 @@ permissions:
 
 jobs:
   test:
+    if: "!startsWith(github.event.release.tag_name, 'rust-')"
     uses: ./.github/workflows/tests.yml
 
   build:
     name: Build the package
+    if: "!startsWith(github.event.release.tag_name, 'rust-')"
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
