@@ -11,6 +11,8 @@ repo:
     - master
     - dev
 
+timestamp:
+  enabled: true
 
 report:
   repos:
